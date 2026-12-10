@@ -37,6 +37,12 @@ create policy meta_update on public.meta for update to authenticated using (publ
 create policy logs_read   on public.logs for select to authenticated using (public.my_role() is not null);
 create policy logs_insert on public.logs for insert to authenticated with check (public.my_role() is not null);
 
+-- הרשאות גישה ל-Data API (בפרויקטים חדשים טבלאות לא נחשפות אוטומטית)
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles to authenticated;
+grant select, insert, update, delete on public.subs, public.meta, public.logs to authenticated;
+grant execute on function public.my_role() to authenticated;
+
 -- עדכונים בזמן אמת
 alter publication supabase_realtime add table public.subs, public.meta, public.logs;
 

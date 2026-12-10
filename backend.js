@@ -103,6 +103,11 @@
     for (;;) {
       if (!s) s = await loginUI(sb, msg);
       var pr = await sb.from('profiles').select('name,role').eq('id', s.user.id).maybeSingle();
+      if (pr.error) {
+        await sb.auth.signOut(); s = null;
+        msg = 'שגיאת גישה למסד הנתונים: ' + (pr.error.message || pr.error.code) + ' (יש להריץ את בלוק ה-GRANT מ-schema.sql)';
+        continue;
+      }
       if (pr.data && pr.data.role) {
         return {
           db: makeDb(sb), role: pr.data.role, name: pr.data.name || '',
