@@ -234,6 +234,19 @@ function demo(){
  return s;
 }
 const XL=[];
+const optName=mh=>'אופטיקה – גוב '+(mh||'(לא הוזן)');
+function migNames(n){
+ let ch=false;
+ n.subs.forEach(x=>{
+  if(x.stage==='optic'&&/^אופטיקה – כבל /.test(x.name)){
+   const t=n.subs.find(y=>y.epic===x.epic&&y.seg===x.seg&&y.stage==='thread');
+   const mh=(x.d&&x.d.mhNum)||(t&&t.d&&t.d.mhNum)||'';
+   x.d=x.d||{};if(mh)x.d.mhNum=mh;
+   x.name=optName(mh);ch=true;
+  }
+ });
+ return ch;
+}
 function fromSheet(){
  const s=blank(0);s.imported=true;
  XL.forEach(r=>{
@@ -242,7 +255,7 @@ function fromSheet(){
    const x={key:keyN(s.nextKey++),epic:e.key,stage:st.id,seg:g,name:st.label+' – כבל '+r.c,assignee:'',start:'',due:'',end:'',status:'todo',notes:'',comments:[],hist:[],blocks:[],upd:Date.now(),d:Object.assign({},r.id)};
    let ts=null;
    if(st.id==='thread'){Object.assign(x.d,r.ex,r.fin);x.notes=r.n;if(r.ex.execDate&&r.ex.lenActual){x.status='done';x.end=r.ex.execDate;ts=r.ex.execDate}}
-   if(st.id==='optic'){Object.assign(x.d,r.cl);if(r.cl.clQty||r.cl.clDate){x.status='done';ts=r.cl.clDate||r.cl.clEff;x.end=ts||''}}
+   if(st.id==='optic'){Object.assign(x.d,r.cl);if(r.ex.mhNum)x.d.mhNum=r.ex.mhNum;x.name=optName(r.ex.mhNum);if(r.cl.clQty||r.cl.clDate){x.status='done';ts=r.cl.clDate||r.cl.clEff;x.end=ts||''}}
    if(ts)x.hist.unshift({ts:new Date(ts+'T12:00:00').getTime(),from:'todo',to:'done',by:'ייבוא מגיליון',reason:''});
    s.subs.push(x);
   });
@@ -257,7 +270,7 @@ function norm(n){
  });return n;
 }
 const pristine=s=>!s.imported&&!s.log.length&&s.subs.every(x=>x.status==='todo'&&!x.notes&&!x.comments.length&&!(x.d&&Object.keys(x.d).length));
-function load(){try{const j=JSON.parse(localStorage.getItem(LS)||'null');if(j&&j.v===1)return norm(j)}catch(e){}return null}
+function load(){try{const j=JSON.parse(localStorage.getItem(LS)||'null');if(j&&j.v===1){norm(j);migNames(j);return j}}catch(e){}return null}
 let S=load()||fromSheet();
 if(pristine(S))S=fromSheet();
 S.epics.forEach((e,i)=>{if(e.name==='ציר הזנה '+(i+1)&&EPIC_NAMES[i])e.name=EPIC_NAMES[i]});
@@ -298,6 +311,7 @@ function softRender(){const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SEL
 function maybeReady(){
  if(sync.ready||!sync.gotSubs||!sync.gotMeta)return;
  sync.ready=true;sync.st=sync.ro?'ro':'live';
+ if(sync.pendMig){sync.pendMig=false;schedFlush()}
  if(sync.remoteEmpty&&S._ts&&!sync.ro)flush();
  render();
 }
@@ -314,6 +328,7 @@ function onSubs(snap){
  if(!sync.ready)out=rk.map(k=>norm({subs:[remote[k][0]]}).subs[0]);
  else local.forEach((l,k)=>{if(remote[k])return;if(sync.subs[k]!==undefined){const dirty=JSON.stringify(l)!==sync.subs[k];delete sync.subs[k];if(dirty)out.push(l)}else out.push(l)});
  out.sort((a,b)=>keyNum(a.key)-keyNum(b.key));
+ if(migNames({subs:out})){if(sync.ready)schedFlush();else sync.pendMig=true}
  const changed=JSON.stringify(out)!==JSON.stringify(S.subs);
  S.subs=out;sync.gotSubs=true;
  S.nextKey=Math.max(S.nextKey,out.reduce((m,x)=>Math.max(m,keyNum(x.key)),0)+1);
@@ -427,7 +442,8 @@ function setField(key,f,v){
  if(sync.ro)return;
  const s=subOf(key);if(!s)return;
  if((f==='start'||f==='due')&&!can.admin())return;
- if(f.indexOf('d:')===0){s.d=s.d||{};s.d[f.slice(2)]=v}else s[f]=v;s.upd=Date.now();save();
+ if(f.indexOf('d:')===0){s.d=s.d||{};s.d[f.slice(2)]=v}else s[f]=v;
+ if(f==='d:mhNum'){const o=s.stage==='optic'?s:S.subs.find(x=>x.epic===s.epic&&x.seg===s.seg&&x.stage==='optic');if(o){o.d=o.d||{};o.d.mhNum=v;o.name=optName(v);o.upd=Date.now()}}s.upd=Date.now();save();
 }
 function csvText(list){
  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
@@ -790,7 +806,7 @@ function modalOk(){
   else if(x.act==='sheet'){S=fromSheet();ui.drawer=null;save();toast('נטענו נתוני הגיליון')}
   else if(x.act==='demo'){S=demo();ui.drawer=null;save();toast('נטענו נתוני דוגמה')}
   else if(x.act==='reset'){S=blank(5);ui.drawer=null;save();toast('המערכת אופסה')}
-  else if(x.act==='import'){S=norm(x.data);ui.drawer=null;save();toast('הגיבוי יובא')}
+  else if(x.act==='import'){S=norm(x.data);migNames(S);ui.drawer=null;save();toast('הגיבוי יובא')}
  }
 }
 document.addEventListener('change',ev=>{
